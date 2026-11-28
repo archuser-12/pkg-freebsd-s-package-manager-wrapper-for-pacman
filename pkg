@@ -1,0 +1,109 @@
+#!/bin/sh
+
+cmd="$1"
+[ $# -gt 0 ] && shift
+
+# Helper to translate common FreeBSD flags (-y, -n, -q)
+parse_flags() {
+  extra_flags=""
+  targets=""
+  force=0
+  all=0
+  for arg in "$@"; do
+    case "$arg" in
+      -y|--yes)       extra_flags="$extra_flags --noconfirm" ;;
+      -n|--dry-run)   extra_flags="$extra_flags --print" ;;
+      -q|--quiet)     extra_flags="$extra_flags -q" ;;
+      -f|--force)     force=1 ;;
+      -a|--all)       all=1 ;;
+      *)              targets="$targets $arg" ;;
+    esac
+  done
+}
+
+case "$cmd" in
+  install|in)
+    parse_flags "$@"
+    [ "$force" -eq 1 ] && extra_flags="$extra_flags --overwrite '*'"
+    exec doas pacman -S $extra_flags $targets
+    ;;
+  add)
+    parse_flags "$@"
+    [ "$force" -eq 1 ] && extra_flags="$extra_flags --overwrite '*'"
+    exec doas pacman -U $extra_flags $targets
+    ;;
+  delete|remove|rm)
+    parse_flags "$@"
+    if [ "$force" -eq 1 ]; then
+      exec doas pacman -Rdd $extra_flags $targets
+    else
+      exec doas pacman -Rns $extra_flags $targets
+    fi
+    ;;
+  upgrade|upg)
+    parse_flags "$@"
+    [ "$force" -eq 1 ] && extra_flags="$extra_flags --overwrite '*'"
+    exec doas pacman -Syu $extra_flags $targets
+    ;;
+  update|up)
+    parse_flags "$@"
+    [ "$force" -eq 1 ] && extra_flags="$extra_flags -y"
+    echo "Running full upgrade ('pacman -Syu') to prevent partial upgrades..."
+    exec doas pacman -Syu $extra_flags $targets
+    ;;
+
+  search|se)
+    exec pacman -Ss "$@"
+    ;;
+  info)
+    case "$1" in
+      -l) shift; exec pacman -Ql "$@" ;;
+      -f) shift; exec pacman -Si "$@" ;;
+      "") exec pacman -Q ;;
+      *)  exec pacman -Qi "$@" ;;
+    esac
+    ;;
+  which)
+    exec pacman -Qo "$@"
+    ;;
+  check)
+    exec pacman -Qk "$@"
+    ;;
+  autoremove)
+    parse_flags "$@"
+    orphans=$(pacman -Qdtq)
+    if [ -z "$orphans" ]; then
+      echo "Nothing to autoremove."
+      exit 0
+    fi
+    exec doas pacman -Rns $extra_flags $orphans
+    ;;
+  clean)
+    parse_flags "$@"
+    if [ "$all" -eq 1 ]; then
+      exec doas pacman -Scc $extra_flags
+    else
+      exec doas pacman -Sc $extra_flags
+    fi
+    ;;
+  audit)
+    if command -v arch-audit >/dev/null 2>&1; then
+      exec arch-audit "$@"
+    else
+      echo "Install 'arch-audit' first (pkg install arch-audit) to use pkg audit."
+      exit 1
+    fi
+    ;;
+  stats)
+    echo "Installed packages: $(pacman -Q | wc -l)"
+    echo "Explicitly installed: $(pacman -Qe | wc -l)"
+    echo "Cache size: $(du -sh /var/cache/pacman/pkg 2>/dev/null | cut -f1)"
+    ;;
+  "")
+    echo "Usage: pkg <install|add|delete|upgrade|update|search|info|which|check|autoremove|clean|audit|stats> [-y|-f|-n|-q] [args]"
+    exit 1
+    ;;
+  *)
+    exec pacman "$cmd" "$@"
+    ;;
+esac
