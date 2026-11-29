@@ -5,6 +5,6 @@ commands to make this wrapper function:
 ```bash
 ~$ git clone https://github.com/archuser-12/pkg-freebsd-s-package-manager-for-pacman ~/pkg-wrapper
 ~$ cd ~/pkg-wrapper
-~# cp pkg /usr/local/bin/
+~# mv pkg /usr/local/bin/
 ~# chmod +x /usr/local/bin/pkg
 ```
